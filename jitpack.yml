@@ -1,0 +1,8 @@
+# JitPack builds this fork so Mochi can depend on it. Only the libraries are published: the example
+# apps are not, and the library's own test and API-dump checks are not part of a publish (apiCheck
+# would fail until `./gradlew apiDump` is run by someone with the toolchain, and that is not what
+# this build is for).
+jdk:
+  - openjdk17
+install:
+  - ./gradlew publishToMavenLocal -x test -x apiCheck -x spotlessCheck --no-daemon

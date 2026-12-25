@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.Shape
@@ -1135,6 +1136,55 @@ public fun rememberMochiBackdrop(background: Color = MochiDefaults.groupedBackgr
     val bg = rememberUpdatedState(background)
     val scope = rememberCoroutineScope()
     return remember(scope) { MochiBackdrop(MochiLayerBackdrop(scope) { bg.value }) }
+}
+
+/**
+ * A backdrop the caller owns.
+ *
+ * The layer-based [rememberMochiBackdrop] records a subtree of the composition, which cannot be used
+ * for a surface that covers the thing it wants to sample: the recording would contain the sampler and
+ * the render tree recurses. A surface that covers the page - a full-height sheet, a menu - instead
+ * takes a snapshot of the page and hands it here, so the surface samples a picture rather than the
+ * live window.
+ *
+ * Forked from feice11/mochi-compose (Apache-2.0) because the constructor is internal upstream; see
+ * FORK.md. Nothing else in this file differs from the tag this fork is built from.
+ */
+@Composable
+public fun rememberMochiBackdrop(backdrop: Backdrop): MochiBackdrop = remember(backdrop) {
+    MochiBackdrop(backdrop)
+}
+
+/**
+ * A backdrop drawn from a picture: the snapshot case above, with the drawing done here.
+ *
+ * The image is read inside the draw call, so a new snapshot repaints the glass without rebuilding it.
+ * A null image draws nothing and the surface falls back to its own colour, which is what a surface
+ * should do while its snapshot is being taken rather than flashing the wrong thing.
+ */
+@Stable
+public class SnapshotBackdrop(private val image: () -> ImageBitmap?) : Backdrop {
+    override val isCoordinatesDependent: Boolean = false
+
+    override fun DrawScope.drawBackdrop(
+        density: Density,
+        coordinates: LayoutCoordinates?,
+        layerBlock: (GraphicsLayerScope.() -> Unit)?,
+    ) {
+        val bitmap = image() ?: return
+        drawImage(
+            image = bitmap,
+            dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+        )
+    }
+}
+
+/** A [MochiBackdrop] over a snapshot: the picture the surface refracts. */
+@Composable
+public fun rememberSnapshotBackdrop(image: () -> ImageBitmap?): MochiBackdrop {
+    val current = rememberUpdatedState(image)
+    val backdrop = remember { SnapshotBackdrop { current.value() } }
+    return remember(backdrop) { MochiBackdrop(backdrop) }
 }
 
 private val UnlimitedCaptureHeight: () -> Int = { Int.MAX_VALUE }
